@@ -110,9 +110,12 @@ class Booster {
   predict(data, nrow, ncol, { predictType = 0, numIteration = 0 } = {}) {
     const wasm = getWasm()
 
-    // Copy float32 data to WASM heap
-    const dataPtr = wasm._malloc(data.length * 4)
-    wasm.HEAPF32.set(data, dataPtr / 4)
+    // Copy float32 or float64 data to WASM heap
+    const isF64 = data instanceof Float64Array
+    const dtype = isF64 ? 1 : 0 // C_API_DTYPE_FLOAT64 = 1, C_API_DTYPE_FLOAT32 = 0
+    const dataPtr = wasm._malloc(data.length * (isF64 ? 8 : 4))
+    if (isF64) wasm.HEAPF64.set(data, dataPtr / 8)
+    else wasm.HEAPF32.set(data, dataPtr / 4)
 
     // Output length
     const outLenPtr = wasm._malloc(4)
@@ -124,7 +127,7 @@ class Booster {
 
     const ret = withCString(wasm, '', (paramPtr) =>
       wasm._wl_lgb_booster_predict(
-        this.handle, dataPtr, nrow, ncol,
+        this.handle, dataPtr, dtype, nrow, ncol,
         predictType, numIteration, paramPtr,
         outLenPtr, outResultPtr
       )

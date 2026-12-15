@@ -33,16 +33,18 @@ class Dataset {
   constructor(data, nrow, ncol, params = '') {
     const wasm = getWasm()
 
-    // Copy float32 data to WASM heap
-    const dataBytes = data.length * 4
-    const dataPtr = wasm._malloc(dataBytes)
-    wasm.HEAPF32.set(data, dataPtr / 4)
+    // Copy float32 or float64 data to WASM heap
+    const isF64 = data instanceof Float64Array
+    const dtype = isF64 ? 1 : 0 // C_API_DTYPE_FLOAT64 = 1, C_API_DTYPE_FLOAT32 = 0
+    const dataPtr = wasm._malloc(data.length * (isF64 ? 8 : 4))
+    if (isF64) wasm.HEAPF64.set(data, dataPtr / 8)
+    else wasm.HEAPF32.set(data, dataPtr / 4)
 
     // Output handle pointer
     const outPtr = wasm._malloc(4)
 
     const ret = withCString(wasm, params, (paramsPtr) =>
-      wasm._wl_lgb_dataset_create_from_mat(dataPtr, nrow, ncol, paramsPtr, outPtr)
+      wasm._wl_lgb_dataset_create_from_mat(dataPtr, dtype, nrow, ncol, paramsPtr, outPtr)
     )
 
     if (ret !== 0) {

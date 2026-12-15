@@ -405,7 +405,7 @@ class LGBModel {
     // Fast path: typed matrix { data, rows, cols }
     if (X && typeof X === 'object' && !Array.isArray(X) && X.data) {
       const { data, rows, cols } = X
-      if (data instanceof Float32Array) return { data, rows, cols }
+      if (data instanceof Float32Array || data instanceof Float64Array) return { data, rows, cols }
       return { data: new Float32Array(data), rows, cols }
     }
 

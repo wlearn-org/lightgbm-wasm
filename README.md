@@ -167,7 +167,7 @@ ds.dispose()
 
 ### `Dataset(data, nrow, ncol, params?)`
 
-- `data` -- `Float32Array` (row-major)
+- `data` -- `Float32Array` or `Float64Array` (row-major); `Float64Array` keeps full precision
 - `params` -- LightGBM parameter string (`"key1=value1 key2=value2"`)
 - `.setLabel(labels)` -- set target labels (`Float32Array`)
 - `.dispose()` -- release WASM memory
@@ -176,7 +176,7 @@ ds.dispose()
 
 - `.update()` -- run one training round, returns `true` if it produced no splits;
   later randomized rounds may still learn
-- `.predict(data, nrow, ncol, opts?)` -- predict, returns `Float64Array`
+- `.predict(data, nrow, ncol, opts?)` -- predict from a `Float32Array` or `Float64Array`, returns `Float64Array`
 - `.saveModel()` -- returns `Uint8Array` (LightGBM text format)
 - `.getNumClasses()` -- number of classes
 - `.dispose()` -- release WASM memory

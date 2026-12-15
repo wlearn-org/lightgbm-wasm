@@ -5,8 +5,10 @@
  * equivalents, since Emscripten legalizes i64 to (lo32, hi32) pairs at
  * the JS boundary.
  *
- * All data flows through float32 (C_API_DTYPE_FLOAT32) to match JS
- * Float32Array. Labels use float32 (per LightGBM C API requirement).
+ * Feature data is float32 or float64, chosen per call with `dtype`
+ * (0 = C_API_DTYPE_FLOAT32, 1 = C_API_DTYPE_FLOAT64) to match JS
+ * Float32Array and Float64Array. Labels use float32 (per LightGBM C API
+ * requirement).
  */
 
 #include <stdint.h>
@@ -26,11 +28,11 @@ const char* wl_lgb_get_last_error(void) {
 
 /* ---- Dataset ---- */
 
-int wl_lgb_dataset_create_from_mat(const float* data, int nrow, int ncol,
+int wl_lgb_dataset_create_from_mat(const void* data, int dtype, int nrow, int ncol,
                                    const char* params, void** out) {
   return LGBM_DatasetCreateFromMat(
-    (const void*)data,
-    C_API_DTYPE_FLOAT32,
+    data,
+    dtype,
     (int32_t)nrow,
     (int32_t)ncol,
     1,        /* is_row_major = true */
@@ -85,15 +87,15 @@ int wl_lgb_booster_free(void* handle) {
 
 /* ---- Predict (int64 -> int32 wrapper) ---- */
 
-int wl_lgb_booster_predict(void* handle, const float* data,
+int wl_lgb_booster_predict(void* handle, const void* data, int dtype,
                            int nrow, int ncol, int predict_type,
                            int num_iteration, const char* params,
                            int* out_len, double* out_result) {
   int64_t len64 = 0;
   int ret = LGBM_BoosterPredictForMat(
     (BoosterHandle)handle,
-    (const void*)data,
-    C_API_DTYPE_FLOAT32,
+    data,
+    dtype,
     (int32_t)nrow,
     (int32_t)ncol,
     1,              /* is_row_major = true */
