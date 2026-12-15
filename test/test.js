@@ -101,6 +101,49 @@ await test('loadLGB is idempotent', async () => {
 
 console.log('\n-- Dataset --')
 
+await test('standalone lightgbm.wasm is exported and loads as a module', async () => {
+  const fs = require('fs')
+  const { spawnSync } = require('child_process')
+  const wasmPath = require.resolve('@wlearn/lightgbm/lightgbm.wasm')
+  assert(wasmPath.endsWith('wasm/lightgbm.wasm'), `unexpected path ${wasmPath}`)
+  const bytes = fs.readFileSync(wasmPath)
+  assert(bytes[0] === 0 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d, 'not a WASM binary')
+
+  // loadLGB is a singleton, so load from a precompiled module in a fresh process
+  const code = `
+    const fs = require('fs')
+    const { loadLGB, Dataset } = require('./src/index.js')
+    ;(async () => {
+      const wasmModule = await WebAssembly.compile(fs.readFileSync(${JSON.stringify(wasmPath)}))
+      await loadLGB({ wasmModule })
+      const ds = new Dataset(new Float32Array([1, 2, 3, 4]), 2, 2)
+      ds.dispose()
+      console.log('loaded')
+    })()
+  `
+  const res = spawnSync(process.execPath, ['-e', code], { cwd: require('path').join(__dirname, '..'), encoding: 'utf8' })
+  assert(res.status === 0 && res.stdout.includes('loaded'), `child failed: ${res.stderr}`)
+})
+
+await test('loadLGB rejects when the precompiled module does not match, and can retry', async () => {
+  const { spawnSync } = require('child_process')
+  const code = `
+    const { loadLGB, Dataset } = require('./src/index.js')
+    ;(async () => {
+      const bad = new WebAssembly.Module(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]))
+      let failed = false
+      try { await loadLGB({ wasmModule: bad }) } catch (e) { failed = true }
+      if (!failed) throw new Error('expected loadLGB to reject')
+      await loadLGB()
+      new Dataset(new Float32Array([1, 2, 3, 4]), 2, 2).dispose()
+      console.log('recovered')
+      process.exit(0)
+    })().catch((e) => { console.error(e); process.exit(1) })
+  `
+  const res = spawnSync(process.execPath, ['-e', code], { cwd: require('path').join(__dirname, '..'), encoding: 'utf8', timeout: 60000 })
+  assert(res.status === 0 && res.stdout.includes('recovered'), `child failed: ${res.stderr}`)
+})
+
 await test('Dataset creation from Float32Array', async () => {
   const data = new Float32Array([1, 2, 3, 4, 5, 6])
   const ds = new Dataset(data, 2, 3)

@@ -98,24 +98,37 @@ EXPORTED_FUNCTIONS=$(echo "$EXPORTED_FUNCTIONS" | tr -d '\n' | tr -s ' ')
 
 EXPORTED_RUNTIME_METHODS='["ccall","cwrap","getValue","setValue","HEAPF32","HEAPF64","HEAPU8","HEAP32","UTF8ToString"]'
 
-em++ \
-  "${PROJECT_DIR}/csrc/wl_lgb_api.c" \
-  -I "$UPSTREAM_DIR/include" \
-  -Wl,--whole-archive "$LGB_LIB" -Wl,--no-whole-archive \
-  "$NANOARROW_LIB" \
-  -O2 \
-  -fexceptions \
-  -o "${OUTPUT_DIR}/lightgbm.js" \
-  -s MODULARIZE=1 \
-  -s SINGLE_FILE=1 \
-  -s SINGLE_FILE_BINARY_ENCODE=0 \
-  -s EXPORT_NAME=createLightGBM \
-  -s EXPORTED_FUNCTIONS="${EXPORTED_FUNCTIONS}" \
-  -s EXPORTED_RUNTIME_METHODS="${EXPORTED_RUNTIME_METHODS}" \
-  -s ALLOW_MEMORY_GROWTH=1 \
-  -s INITIAL_MEMORY=33554432 \
-  -s ENVIRONMENT='web,node' \
-  -s FORCE_FILESYSTEM=0
+link_wasm() {
+  local out="$1"
+  shift
+  em++ \
+    "${PROJECT_DIR}/csrc/wl_lgb_api.c" \
+    -I "$UPSTREAM_DIR/include" \
+    -Wl,--whole-archive "$LGB_LIB" -Wl,--no-whole-archive \
+    "$NANOARROW_LIB" \
+    -O2 \
+    -fexceptions \
+    -o "$out" \
+    -s MODULARIZE=1 \
+    -s EXPORT_NAME=createLightGBM \
+    -s EXPORTED_FUNCTIONS="${EXPORTED_FUNCTIONS}" \
+    -s EXPORTED_RUNTIME_METHODS="${EXPORTED_RUNTIME_METHODS}" \
+    -s ALLOW_MEMORY_GROWTH=1 \
+    -s INITIAL_MEMORY=33554432 \
+    -s ENVIRONMENT='web,node' \
+    -s FORCE_FILESYSTEM=0 \
+    "$@"
+}
+
+# Glue with the WASM embedded as base64 (the default entry point)
+link_wasm "${OUTPUT_DIR}/lightgbm.js" -s SINGLE_FILE=1 -s SINGLE_FILE_BINARY_ENCODE=0
+
+# The same module as a separate file, for hosts that only accept a precompiled
+# WebAssembly.Module (for example Cloudflare Workers). Only the .wasm is kept.
+STANDALONE_DIR="${BUILD_DIR}/standalone"
+mkdir -p "$STANDALONE_DIR"
+link_wasm "${STANDALONE_DIR}/lightgbm.js"
+cp "${STANDALONE_DIR}/lightgbm.wasm" "${OUTPUT_DIR}/lightgbm.wasm"
 
 echo "=== Verifying exports ==="
 bash "${SCRIPT_DIR}/verify-exports.sh"
@@ -128,8 +141,9 @@ build_date: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 emscripten: $(emcc --version | head -1)
 build_flags: -O2 -std=c++17 -fexceptions SINGLE_FILE=1 nanoarrow_static
 wasm_embedded: true
+wasm_standalone: lightgbm.wasm
 EOF
 
 echo "=== Build complete ==="
-ls -lh "${OUTPUT_DIR}/lightgbm.js"
+ls -lh "${OUTPUT_DIR}/lightgbm.js" "${OUTPUT_DIR}/lightgbm.wasm"
 cat "${OUTPUT_DIR}/BUILD_INFO"

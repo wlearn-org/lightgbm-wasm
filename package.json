@@ -8,7 +8,8 @@
     ".": {
       "require": "./src/index.js",
       "default": "./src/index.js"
-    }
+    },
+    "./lightgbm.wasm": "./wasm/lightgbm.wasm"
   },
   "files": [
     "src/",
