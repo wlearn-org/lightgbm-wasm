@@ -115,6 +115,68 @@ await test('Dataset setLabel', async () => {
   ds.dispose()
 })
 
+await test('Dataset setGroup trains a lambdarank model', async () => {
+  const rows = 12
+  const flat = new Float32Array(rows * 2)
+  const labels = new Float32Array(rows)
+  for (let i = 0; i < rows; i++) {
+    flat[i * 2] = i % 4
+    flat[i * 2 + 1] = (i * 7) % 5
+    labels[i] = i % 4
+  }
+  const ds = new Dataset(flat, rows, 2, 'objective=lambdarank min_data_in_leaf=1 min_data_in_bin=1 verbosity=-1')
+  ds.setLabel(labels)
+  ds.setGroup([4, 4, 4])
+  const booster = new Booster(ds.handle, 'objective=lambdarank min_data_in_leaf=1 min_data_in_bin=1 verbosity=-1')
+  for (let i = 0; i < 5; i++) booster.update()
+  const preds = booster.predict(flat, rows, 2)
+  assert(preds.length === rows, `expected ${rows} predictions, got ${preds.length}`)
+  // Inside each query, a higher label must rank above a lower label
+  for (let g = 0; g < 3; g++) {
+    const q = Array.from(preds.slice(g * 4, g * 4 + 4))
+    assert(q[3] > q[0], `query ${g}: best label should outrank worst, got ${q}`)
+  }
+  booster.dispose()
+  ds.dispose()
+})
+
+await test('Dataset setGroup rejects non-integer and negative sizes', async () => {
+  const ds = new Dataset(new Float32Array([1, 2, 3, 4]), 2, 2)
+  for (const bad of [[2.5], [-1, 3], [NaN]]) {
+    let threw = false
+    try { ds.setGroup(bad) } catch (e) { threw = e.message.includes('non-negative integers') }
+    assert(threw, `expected ${JSON.stringify(bad)} to be rejected`)
+  }
+  ds.dispose()
+})
+
+await test('Dataset setGroup on a disposed dataset throws and allocates nothing', async () => {
+  const wasm = await loadLGB()
+  const ds = new Dataset(new Float32Array([1, 2, 3, 4]), 2, 2)
+  ds.dispose()
+  const probe = wasm._malloc(8)
+  wasm._free(probe)
+  let threw = false
+  try { ds.setGroup([2]) } catch (e) { threw = e.message.includes('disposed') }
+  assert(threw, 'expected a disposed error')
+  const probe2 = wasm._malloc(8)
+  wasm._free(probe2)
+  assert(probe === probe2, 'setGroup must not leave its buffer allocated')
+})
+
+await test('Dataset setGroup rejects sizes that do not add up to nrow', async () => {
+  const ds = new Dataset(new Float32Array([1, 2, 3, 4]), 2, 2)
+  let threw = false
+  try {
+    ds.setGroup(new Int32Array([5]))
+  } catch (e) {
+    threw = true
+    assert(e.message.includes('setGroup failed'), `unexpected error: ${e.message}`)
+  }
+  ds.dispose()
+  assert(threw, 'expected setGroup to throw')
+})
+
 await test('Dataset double dispose is safe', async () => {
   const data = new Float32Array([1, 2, 3, 4])
   const ds = new Dataset(data, 2, 2)

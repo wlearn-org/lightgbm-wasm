@@ -88,6 +88,33 @@ class Dataset {
     }
   }
 
+  setGroup(sizes) {
+    const wasm = getWasm()
+    const handle = this.handle // throws if disposed, before anything is allocated
+    for (const n of sizes) {
+      if (!Number.isInteger(n) || n < 0) {
+        throw new Error(`Dataset setGroup failed: group sizes must be non-negative integers, got ${n}`)
+      }
+    }
+    const arr = sizes instanceof Int32Array ? sizes : new Int32Array(sizes)
+    const ptr = wasm._malloc(arr.length * 4)
+    wasm.HEAP32.set(arr, ptr / 4)
+
+    // C_API_DTYPE_INT32 = 2
+    let ret
+    try {
+      ret = withCString(wasm, 'group', (fieldPtr) =>
+        wasm._wl_lgb_dataset_set_field(handle, fieldPtr, ptr, arr.length, 2)
+      )
+    } finally {
+      wasm._free(ptr)
+    }
+
+    if (ret !== 0) {
+      throw new Error(`Dataset setGroup failed: ${getLastError(wasm)}`)
+    }
+  }
+
   dispose() {
     if (this.#freed) return
     this.#freed = true

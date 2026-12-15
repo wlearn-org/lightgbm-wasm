@@ -170,6 +170,7 @@ ds.dispose()
 - `data` -- `Float32Array` (row-major)
 - `params` -- LightGBM parameter string (`"key1=value1 key2=value2"`)
 - `.setLabel(labels)` -- set target labels (`Float32Array`)
+- `.setGroup(sizes)` -- set query group sizes for ranking (`Int32Array` or array); the sizes must add up to `nrow`
 - `.dispose()` -- release WASM memory
 
 ### `Booster(trainDataHandle, paramsStr)`
